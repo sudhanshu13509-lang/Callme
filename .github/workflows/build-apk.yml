@@ -1,0 +1,62 @@
+name: Build CallScribe APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Ensure Android SDK 35 is ready
+        run: |
+          SDK_MANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDK_MANAGER" ]; then
+            yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDK_MANAGER" "platforms;android-35" "build-tools;35.0.0" > /dev/null 2>&1 || true
+          fi
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build CallScribe Debug APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Copy APK with clean name
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk CallScribe.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CallScribe-APK
+          path: CallScribe.apk
+          if-no-files-found: error
+
+      - name: Publish Direct Download Release
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: CallScribe Android APK (Latest)
+          body: |
+            सीधे अपने Android फ़ोन में नीचे दी गई **`CallScribe.apk`** फ़ाइल डाउनलोड करके इंस्टॉल करें।
+            इंस्टॉल करने के बाद **All Files Access** परमिशन चालू करें, अपना कॉल रिकॉर्डिंग फ़ोल्डर सेट करें और होम-स्क्रीन विजेट लगा लें।
+          files: CallScribe.apk
+          make_latest: 'true'
