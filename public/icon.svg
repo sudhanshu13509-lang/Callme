@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="116" fill="#0F766E"/>
+  <rect x="92" y="128" width="328" height="256" rx="48" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="10"/>
+  <!-- Left slender audio waveform -->
+  <line x1="152" y1="226" x2="152" y2="286" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <line x1="194" y1="186" x2="194" y2="326" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <line x1="236" y1="238" x2="236" y2="274" stroke="#FFFFFF" stroke-width="20" stroke-linecap="round"/>
+  <!-- Thin pairing divider -->
+  <line x1="274" y1="182" x2="274" y2="330" stroke="#99F6E4" stroke-opacity="0.55" stroke-width="6" stroke-linecap="round"/>
+  <!-- Right slender PDF transcript lines -->
+  <line x1="312" y1="204" x2="366" y2="204" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+  <line x1="312" y1="256" x2="366" y2="256" stroke="#CCFBF1" stroke-width="16" stroke-linecap="round"/>
+  <line x1="312" y1="308" x2="348" y2="308" stroke="#CCFBF1" stroke-width="16" stroke-linecap="round"/>
+</svg>

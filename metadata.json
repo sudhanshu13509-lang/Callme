@@ -1,0 +1,6 @@
+{
+  "name": "CallScribe",
+  "description": "कॉल रिकॉर्डिंग फ़ोल्डर स्कैनर, नाइटली शेड्यूल ट्रांसक्रिप्टर और ऑडियो + PDF साथ-साथ (side-by-side) स्थानीय फ़ाइल मैनेजर।",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
