@@ -54,9 +54,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: CallScribe Android APK (Latest)
+          name: CallScribe Android APK v2.0.0 (Latest)
           body: |
-            सीधे अपने Android फ़ोन में नीचे दी गई **`CallScribe.apk`** फ़ाइल डाउनलोड करके इंस्टॉल करें।
-            इंस्टॉल करने के बाद **All Files Access** परमिशन चालू करें, अपना कॉल रिकॉर्डिंग फ़ोल्डर सेट करें और होम-स्क्रीन विजेट लगा लें।
+            सीधे अपने Android फ़ोन में नीचे दी गई **`CallScribe.apk` (v2.0.0)** फ़ाइल डाउनलोड करके पुराने ऐप के ऊपर इंस्टॉल करें।
+            इसमें **Keypad**, **Contacts**, **Recordings (All / Done / Active / Fail / Folders)**, **Audio Player**, **Speaker-Labeled Black PDF** और **Xiaomi/MIUI Auto-Detect** शामिल हैं।
           files: CallScribe.apk
           make_latest: 'true'
