@@ -9,61 +9,145 @@ import android.text.TextPaint
 import java.io.File
 import java.io.FileOutputStream
 
-/** Writes a pure black-background (#000000) PDF transcript with crisp white text. */
+/**
+ * Writes a pure black-background (#000000) A4 PDF with the finalized speaker-above-text layout:
+ * Owner speaker in teal (#2DD4BF) and caller speaker in amber (#FDE68A), each with a colored left rail.
+ */
 object BlackPdfWriter {
-    fun write(pdfFile: File, title: String, audioName: String, transcript: String) {
+
+    data class Turn(val speaker: String, val text: String, val isOwner: Boolean)
+
+    fun parseTurns(transcript: String, ownerName: String): List<Turn> {
+        val ownerLower = ownerName.trim().lowercase()
+        val lines = transcript.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val turns = mutableListOf<Turn>()
+        val headerRegex = Regex("^([^:：]{1,42})[:：]\\s*(.*)$")
+
+        for (line in lines) {
+            val m = headerRegex.matchEntire(line)
+            if (m != null) {
+                val spk = m.groupValues[1].trim()
+                val rest = m.groupValues[2].trim()
+                val sLower = spk.lowercase()
+                val isOwner = sLower == ownerLower ||
+                    sLower.contains("sudhanshu") ||
+                    sLower.contains("सुधांशु") ||
+                    sLower == "me" ||
+                    sLower == "you"
+                turns.add(Turn(spk, rest, isOwner))
+            } else if (turns.isNotEmpty()) {
+                val prev = turns.removeAt(turns.lastIndex)
+                val joined = if (prev.text.isEmpty()) line else "${prev.text}\n$line"
+                turns.add(prev.copy(text = joined))
+            } else {
+                turns.add(Turn("", line, false))
+            }
+        }
+        return turns
+    }
+
+    fun write(
+        pdfFile: File,
+        title: String,
+        audioName: String,
+        transcript: String,
+        ownerName: String = "Sudhanshu Sahu"
+    ) {
         val doc = PdfDocument()
         val pageW = 595
         val pageH = 842
-        val margin = 42
+        val margin = 40f
+        val railW = 3f
+        val contentX = margin + 12f
+        val contentW = (pageW - margin - contentX).toInt()
 
-        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 12f
-        }
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#2DD4BF")
-            textSize = 14f
+            color = Color.WHITE
+            textSize = 15f
             isFakeBoldText = true
         }
         val metaPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#9CA3AF")
             textSize = 9.5f
         }
+        val ownerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#2DD4BF")
+            textSize = 10.5f
+            isFakeBoldText = true
+        }
+        val otherPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#FDE68A")
+            textSize = 10.5f
+            isFakeBoldText = true
+        }
+        val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F4F4F5")
+            textSize = 11.5f
+        }
+        val railPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#222226")
+            strokeWidth = 1f
+        }
 
-        val layout = StaticLayout.Builder
-            .obtain(transcript, 0, transcript.length, bodyPaint, pageW - margin * 2)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(4f, 1.2f)
-            .build()
-
-        var line = 0
+        val turns = parseTurns(transcript, ownerName)
         var pageNum = 1
-        while (line < layout.lineCount || pageNum == 1) {
-            val page = doc.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, pageNum).create())
-            val c = page.canvas
-            c.drawColor(Color.BLACK)
-            var y = margin.toFloat()
+        var page = doc.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, pageNum).create())
+        var c = page.canvas
+        c.drawColor(Color.BLACK)
 
-            if (pageNum == 1) {
-                c.drawText(title, margin.toFloat(), y + 12f, titlePaint)
-                y += 26f
-                c.drawText(audioName, margin.toFloat(), y, metaPaint)
-                y += 22f
-            }
+        var y = margin
+        c.drawText(title, margin, y + 14f, titlePaint)
+        y += 24f
+        c.drawText(audioName, margin, y + 8f, metaPaint)
+        y += 18f
+        c.drawLine(margin, y, pageW - margin, y, dividerPaint)
+        y += 18f
 
-            while (line < layout.lineCount) {
-                val h = layout.getLineBottom(line) - layout.getLineTop(line)
-                if (y + h > pageH - margin) break
-                val text = transcript.substring(layout.getLineStart(line), layout.getLineEnd(line)).trimEnd('\n')
-                c.drawText(text, margin.toFloat(), y + h * 0.8f, bodyPaint)
-                y += h
-                line++
-            }
+        fun newPage() {
             doc.finishPage(page)
             pageNum++
-            if (layout.lineCount == 0) break
+            page = doc.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, pageNum).create())
+            c = page.canvas
+            c.drawColor(Color.BLACK)
+            y = margin
         }
+
+        for (turn in turns) {
+            val layout = StaticLayout.Builder
+                .obtain(turn.text.ifEmpty { " " }, 0, turn.text.ifEmpty { " " }.length, bodyPaint, contentW)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(3f, 1.18f)
+                .build()
+
+            val speakerH = if (turn.speaker.isNotEmpty()) 16f else 0f
+            val blockH = speakerH + layout.height + 10f
+            if (y + blockH > pageH - margin && y > margin + 40f) {
+                newPage()
+            }
+
+            val topY = y
+            val railColor = if (turn.speaker.isEmpty()) Color.parseColor("#3F3F46")
+                else if (turn.isOwner) Color.parseColor("#2DD4BF")
+                else Color.parseColor("#F59E0B")
+            railPaint.color = railColor
+
+            if (turn.speaker.isNotEmpty()) {
+                c.drawText(turn.speaker, contentX, y + 10f, if (turn.isOwner) ownerPaint else otherPaint)
+                y += 16f
+            }
+
+            c.save()
+            c.translate(contentX, y)
+            layout.draw(c)
+            c.restore()
+            y += layout.height.toFloat()
+
+            c.drawRect(margin, topY, margin + railW, y, railPaint)
+            y += 14f
+        }
+
+        doc.finishPage(page)
         pdfFile.parentFile?.mkdirs()
         FileOutputStream(pdfFile).use { doc.writeTo(it) }
         doc.close()

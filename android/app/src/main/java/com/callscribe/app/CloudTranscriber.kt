@@ -11,23 +11,65 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class TranscribeOutcome(
+    val ok: Boolean,
+    val transcript: String = "",
+    val error: String = ""
+)
+
 /**
  * Real HTTPS multipart transcription client calling CallScribe's /api/transcribe endpoint.
  * Uses bounded 120s timeout and fast retries so calls never hang indefinitely.
  */
 object CloudTranscriber {
 
-    private const val DEFAULT_SERVER = "https://ais-pre-via46bflsx3gpg647ix72q-56306495978.asia-east1.run.app"
+    const val DEFAULT_SERVER = "https://ais-pre-via46bflsx3gpg647ix72q-56306495978.asia-east1.run.app"
     private const val MAX_ATTEMPTS = 3
 
-    fun transcribe(context: Context, audioFile: File): String {
+    fun getServerUrl(context: Context): String {
         val prefs = context.getSharedPreferences("callscribe", Context.MODE_PRIVATE)
-        val baseUrl = (prefs.getString("server_url", DEFAULT_SERVER) ?: DEFAULT_SERVER).trimEnd('/')
-        val ownerName = (prefs.getString("owner_name", "Sudhanshu Sahu") ?: "Sudhanshu Sahu").ifBlank { "Sudhanshu Sahu" }
-        val otherName = extractCallerName(audioFile.nameWithoutExtension, ownerName)
+        return (prefs.getString("server_url", DEFAULT_SERVER) ?: DEFAULT_SERVER).trim().trimEnd('/')
+            .ifBlank { DEFAULT_SERVER }
+    }
+
+    fun testHealth(baseUrl: String): Pair<Boolean, String> {
+        return try {
+            val clean = baseUrl.trim().trimEnd('/')
+            val conn = (URL("$clean/api/health").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            conn.disconnect()
+            if (code in 200..299) {
+                val json = JSONObject(body)
+                val ok = json.optBoolean("ok", false)
+                val hasKey = json.optBoolean("hasApiKey", false)
+                if (ok && hasKey) true to "Connected · Ready"
+                else if (ok) false to "Server online · API key missing"
+                else false to "Server error"
+            } else {
+                false to "HTTP $code"
+            }
+        } catch (e: Exception) {
+            false to (e.message ?: "Offline")
+        }
+    }
+
+    fun transcribeDetailed(context: Context, audioFile: File, callerOverride: String? = null): TranscribeOutcome {
+        if (!audioFile.exists() || audioFile.length() == 0L) {
+            return TranscribeOutcome(false, error = "Audio file missing or 0 bytes.")
+        }
+        val baseUrl = getServerUrl(context)
+        val ownerName = CallStore.getOwnerName(context)
+        val otherName = callerOverride?.takeIf { it.isNotBlank() && it != "Caller" }
+            ?: extractCallerName(audioFile.nameWithoutExtension, ownerName)
         val endpoint = "$baseUrl/api/transcribe"
 
-        var lastError = "Unable to reach transcription server."
+        var lastError = "Unable to reach server."
         for (attempt in 1..MAX_ATTEMPTS) {
             try {
                 val boundary = "----CallScribe${System.currentTimeMillis()}"
@@ -72,8 +114,11 @@ object CloudTranscriber {
                 if (code in 200..299) {
                     val json = JSONObject(body)
                     val text = json.optString("transcript", "").trim()
-                    if (text.isNotEmpty()) return text
-                    return "No speech detected in ${audioFile.name}."
+                    return if (text.isNotEmpty()) {
+                        TranscribeOutcome(true, transcript = text)
+                    } else {
+                        TranscribeOutcome(false, error = "No speech detected in this recording.")
+                    }
                 } else {
                     val errMsg = try {
                         JSONObject(body).optString("error", "HTTP $code")
@@ -88,10 +133,14 @@ object CloudTranscriber {
             }
 
             if (attempt < MAX_ATTEMPTS) {
-                Thread.sleep(2000L * attempt)
+                try {
+                    Thread.sleep(2000L * attempt)
+                } catch (_: InterruptedException) {
+                    return TranscribeOutcome(false, error = "Cancelled")
+                }
             }
         }
-        return "Transcription pending (${audioFile.name})\nError: $lastError\nCheck internet and tap Sync on widget."
+        return TranscribeOutcome(false, error = lastError)
     }
 
     private fun writeTextField(out: DataOutputStream, boundary: String, name: String, value: String) {
@@ -113,7 +162,7 @@ object CloudTranscriber {
         else -> "audio/mpeg"
     }
 
-    private fun extractCallerName(base: String, owner: String): String {
+    fun extractCallerName(base: String, owner: String): String {
         val cleaned = base
             .replace(Regex("\\b(call[\\s_-]*recording|call[\\s_-]*rec|recording|record|recorded|voice|audio|aud|phone|incoming|outgoing|unknown|private|number|contact|sim[\\s_-]*\\d?|in|out|from|to|with|am|pm|wa\\d+)\\b", RegexOption.IGNORE_CASE), " | ")
             .replace(Regex("(?<!\\d)(?:19|20)\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])[-_ ]?(?:[01]\\d|2[0-3])[0-5]\\d[0-5]\\d(?!\\d)"), " | ")
